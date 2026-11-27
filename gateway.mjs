@@ -26,20 +26,15 @@ function send(res,status,data) {
 
 const leagueSchema={type:'string',enum:['nba','nfl','mlb']};
 const schema=(properties)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
+const diagnosticTools = new Set(['health', 'operations']);
 const mcpTools=[
+ {name:'health',description:'Check the research gateway readiness.',inputSchema:schema({})},
+ {name:'operations',description:'List available ESPN research operations.',inputSchema:schema({})},
  {name:'scoreboard',description:'ESPN games and scores for a league and Eastern date YYYYMMDD.',inputSchema:schema({league:leagueSchema,date:{type:'string',pattern:'^[0-9]{8}$'}})},
  {name:'getGame',description:'ESPN game details for a numeric game ID obtained from scoreboard.',inputSchema:schema({league:leagueSchema,gameId:{type:'string',pattern:'^[0-9]{1,15}$'}})},
  {name:'standings',description:'Current ESPN league standings.',inputSchema:schema({league:leagueSchema})},
  {name:'teamRoster',description:'Current NBA team roster by ESPN team abbreviation.',inputSchema:schema({league:{type:'string',enum:['nba']},team:{type:'string',pattern:'^[a-z]{2,4}$'}})}
 ].map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}}));
-async function research(op,args){
- if(!args || typeof args!=='object' || Array.isArray(args) || !Object.hasOwn(operations,op) || !operations[op](args)) return {status:400,data:{error:'Invalid operation arguments'}};
- const upstream=await fetch('http://127.0.0.1:'+inner+'/v1/call/espn/'+op,{
- method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
- body:JSON.stringify({args,maxTier:1}),signal:AbortSignal.timeout(30000),redirect:'error'});
- const data=await upstream.json();
- return {status:upstream.status,data:{source:'ESPN via API Anything',retrieved_at:new Date().toISOString(),data}};
-}
 async function mcp(req,res){
  if(req.method!=='POST'){res.writeHead(405,{allow:'POST'});return res.end();}
  let size=0;const chunks=[];
@@ -57,14 +52,21 @@ async function mcp(req,res){
  if(msg.method==='tools/list')return result({tools:mcpTools});
  if(msg.method!=='tools/call')return err(-32601,'Method not found');
  const op=msg.params?.name;
- if(typeof op!=='string'||!Object.hasOwn(operations,op))return err(-32602,'Unknown tool');
- if(active>=2)return result({isError:true,content:[{type:'text',text:'Research server busy; retry later.'}]});
- active++;
+ const diagnostic=diagnosticTools.has(op);
+ if(typeof op!=='string'||(!diagnostic&&!Object.hasOwn(operations,op)))return err(-32602,'Unknown tool');
+ const args=msg.params?.arguments??{};
+ if(!args || typeof args!=='object' || Array.isArray(args) || (diagnostic ? Object.keys(args).length!==0 : !operations[op](args)))return err(-32602,'Invalid tool arguments');
  try{
- const r=await research(op,msg.params?.arguments??{});
- return result({isError:r.status>=400||r.data?.data?.ok===false,content:[{type:'text',text:JSON.stringify(r.data)}]});
- }catch{return result({isError:true,content:[{type:'text',text:'Research request failed'}]});}
- finally{active--;}
+   const route=diagnostic ? '/'+op : '/research/'+op;
+   const response=await fetch('http://127.0.0.1:'+port+route,{
+     method:diagnostic?'GET':'POST',
+     headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+     body:diagnostic?undefined:JSON.stringify(args),
+     signal:AbortSignal.timeout(35000),redirect:'error'
+   });
+   const data=await response.json();
+   return result({isError:!response.ok||data?.data?.ok===false,content:[{type:'text',text:JSON.stringify(data)}]});
+ }catch{return result({isError:true,content:[{type:'text',text:'Gateway request failed'}]});}
 }
 
 const server = http.createServer(async (req,res) => {
