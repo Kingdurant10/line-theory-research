@@ -27,134 +27,10 @@ function send(res,status,data) {
 const leagueSchema={type:'string',enum:['nba','nfl','mlb']};
 const schema=(properties)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const mcpTools=[
- {name:'scoreboard',description:'ESPN games and scores for a league and Eastern date YYYYMMDD.',inputSchema:schema({league:leagueSchema,date:{type:'string',pattern:'^[0-9]{8}(async (req,res) => {
- const path = req.url;
- if (req.method === 'GET' && path === '/health') return send(res,ready?200:503,{ok:ready});
- if (!timingSafeEqual(hash(req.headers.authorization || ''),hash('Bearer '+token))) {
-   res.setHeader('www-authenticate','Bearer'); return send(res,401,{error:'Unauthorized'});
- }
- if (req.headers.origin) return send(res,403,{error:'Browser origins not permitted'});
- if (!ready) return send(res,503,{error:'Starting'});
- if (path === '/mcp') {try{return await mcp(req,res);}catch{return send(res,500,{error:'MCP request failed'});}}
- if (req.method === 'GET' && path === '/operations') return send(res,200,{site:'espn',operations:Object.keys(operations)});
- const match = /^\/research\/(scoreboard|getGame|standings|teamRoster)$/.exec(path || '');
- if (req.method !== 'POST' || !match) return send(res,404,{error:'Not allowed'});
- if (active >= 2) return send(res,429,{error:'Busy'});
- active++;
- try {
-   let size=0; const chunks=[];
-   for await (const chunk of req) {
-     size += chunk.length;
-     if (size > 8192) { send(res,413,{error:'Body too large'}); return; }
-     chunks.push(chunk);
-   }
-   let args;
-   try { args=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'Invalid JSON'}); }
-   if (!args || typeof args !== 'object' || Array.isArray(args) || !operations[match[1]](args)) return send(res,400,{error:'Invalid operation arguments'});
-   const upstream=await fetch('http://127.0.0.1:'+inner+'/v1/call/espn/'+match[1],{
-      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({args,maxTier:1}),signal:AbortSignal.timeout(30000),redirect:'error'
-   });
-   const data=await upstream.json();
-   return send(res,upstream.status,{source:'ESPN via API Anything',retrieved_at:new Date().toISOString(),data});
- } catch { return send(res,502,{error:'Research request failed'}); }
- finally { active--; }
-});
-server.requestTimeout=15000;
-server.headersTimeout=10000;
-server.listen(port,'0.0.0.0',()=>console.log('Research gateway listening on port '+port));
-const poll=setInterval(async()=>{
- try {const r=await fetch('http://127.0.0.1:'+inner+'/v1/health',{signal:AbortSignal.timeout(2000)});ready=r.ok;} catch {ready=false;}
-},2000);
-child.on('error',()=>process.exit(1));
-child.on('exit',()=>process.exit(1));
-for(const sig of ['SIGTERM','SIGINT']) process.on(sig,()=>{clearInterval(poll);server.close();child.kill('SIGTERM');setTimeout(()=>process.exit(0),3000).unref();});
-}})},
- {name:'getGame',description:'ESPN game details for a numeric game ID obtained from scoreboard.',inputSchema:schema({league:leagueSchema,gameId:{type:'string',pattern:'^[0-9]{1,15}(async (req,res) => {
- const path = req.url;
- if (req.method === 'GET' && path === '/health') return send(res,ready?200:503,{ok:ready});
- if (!timingSafeEqual(hash(req.headers.authorization || ''),hash('Bearer '+token))) {
-   res.setHeader('www-authenticate','Bearer'); return send(res,401,{error:'Unauthorized'});
- }
- if (req.headers.origin) return send(res,403,{error:'Browser origins not permitted'});
- if (!ready) return send(res,503,{error:'Starting'});
- if (req.method === 'GET' && path === '/operations') return send(res,200,{site:'espn',operations:Object.keys(operations)});
- const match = /^\/research\/(scoreboard|getGame|standings|teamRoster)$/.exec(path || '');
- if (req.method !== 'POST' || !match) return send(res,404,{error:'Not allowed'});
- if (active >= 2) return send(res,429,{error:'Busy'});
- active++;
- try {
-   let size=0; const chunks=[];
-   for await (const chunk of req) {
-     size += chunk.length;
-     if (size > 8192) { send(res,413,{error:'Body too large'}); return; }
-     chunks.push(chunk);
-   }
-   let args;
-   try { args=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'Invalid JSON'}); }
-   if (!args || typeof args !== 'object' || Array.isArray(args) || !operations[match[1]](args)) return send(res,400,{error:'Invalid operation arguments'});
-   const upstream=await fetch('http://127.0.0.1:'+inner+'/v1/call/espn/'+match[1],{
-      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({args,maxTier:1}),signal:AbortSignal.timeout(30000),redirect:'error'
-   });
-   const data=await upstream.json();
-   return send(res,upstream.status,{source:'ESPN via API Anything',retrieved_at:new Date().toISOString(),data});
- } catch { return send(res,502,{error:'Research request failed'}); }
- finally { active--; }
-});
-server.requestTimeout=15000;
-server.headersTimeout=10000;
-server.listen(port,'0.0.0.0',()=>console.log('Research gateway listening on port '+port));
-const poll=setInterval(async()=>{
- try {const r=await fetch('http://127.0.0.1:'+inner+'/v1/health',{signal:AbortSignal.timeout(2000)});ready=r.ok;} catch {ready=false;}
-},2000);
-child.on('error',()=>process.exit(1));
-child.on('exit',()=>process.exit(1));
-for(const sig of ['SIGTERM','SIGINT']) process.on(sig,()=>{clearInterval(poll);server.close();child.kill('SIGTERM');setTimeout(()=>process.exit(0),3000).unref();});
-}})},
+ {name:'scoreboard',description:'ESPN games and scores for a league and Eastern date YYYYMMDD.',inputSchema:schema({league:leagueSchema,date:{type:'string',pattern:'^[0-9]{8}$'}})},
+ {name:'getGame',description:'ESPN game details for a numeric game ID obtained from scoreboard.',inputSchema:schema({league:leagueSchema,gameId:{type:'string',pattern:'^[0-9]{1,15}$'}})},
  {name:'standings',description:'Current ESPN league standings.',inputSchema:schema({league:leagueSchema})},
- {name:'teamRoster',description:'Current NBA team roster by ESPN team abbreviation.',inputSchema:schema({league:{type:'string',enum:['nba']},team:{type:'string',pattern:'^[a-z]{2,4}(async (req,res) => {
- const path = req.url;
- if (req.method === 'GET' && path === '/health') return send(res,ready?200:503,{ok:ready});
- if (!timingSafeEqual(hash(req.headers.authorization || ''),hash('Bearer '+token))) {
-   res.setHeader('www-authenticate','Bearer'); return send(res,401,{error:'Unauthorized'});
- }
- if (req.headers.origin) return send(res,403,{error:'Browser origins not permitted'});
- if (!ready) return send(res,503,{error:'Starting'});
- if (req.method === 'GET' && path === '/operations') return send(res,200,{site:'espn',operations:Object.keys(operations)});
- const match = /^\/research\/(scoreboard|getGame|standings|teamRoster)$/.exec(path || '');
- if (req.method !== 'POST' || !match) return send(res,404,{error:'Not allowed'});
- if (active >= 2) return send(res,429,{error:'Busy'});
- active++;
- try {
-   let size=0; const chunks=[];
-   for await (const chunk of req) {
-     size += chunk.length;
-     if (size > 8192) { send(res,413,{error:'Body too large'}); return; }
-     chunks.push(chunk);
-   }
-   let args;
-   try { args=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'Invalid JSON'}); }
-   if (!args || typeof args !== 'object' || Array.isArray(args) || !operations[match[1]](args)) return send(res,400,{error:'Invalid operation arguments'});
-   const upstream=await fetch('http://127.0.0.1:'+inner+'/v1/call/espn/'+match[1],{
-      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({args,maxTier:1}),signal:AbortSignal.timeout(30000),redirect:'error'
-   });
-   const data=await upstream.json();
-   return send(res,upstream.status,{source:'ESPN via API Anything',retrieved_at:new Date().toISOString(),data});
- } catch { return send(res,502,{error:'Research request failed'}); }
- finally { active--; }
-});
-server.requestTimeout=15000;
-server.headersTimeout=10000;
-server.listen(port,'0.0.0.0',()=>console.log('Research gateway listening on port '+port));
-const poll=setInterval(async()=>{
- try {const r=await fetch('http://127.0.0.1:'+inner+'/v1/health',{signal:AbortSignal.timeout(2000)});ready=r.ok;} catch {ready=false;}
-},2000);
-child.on('error',()=>process.exit(1));
-child.on('exit',()=>process.exit(1));
-for(const sig of ['SIGTERM','SIGINT']) process.on(sig,()=>{clearInterval(poll);server.close();child.kill('SIGTERM');setTimeout(()=>process.exit(0),3000).unref();});
-}})}
+ {name:'teamRoster',description:'Current NBA team roster by ESPN team abbreviation.',inputSchema:schema({league:{type:'string',enum:['nba']},team:{type:'string',pattern:'^[a-z]{2,4}$'}})}
 ].map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}}));
 async function research(op,args){
  if(!args || typeof args!=='object' || Array.isArray(args) || !Object.hasOwn(operations,op) || !operations[op](args)) return {status:400,data:{error:'Invalid operation arguments'}};
@@ -199,6 +75,7 @@ const server = http.createServer(async (req,res) => {
  }
  if (req.headers.origin) return send(res,403,{error:'Browser origins not permitted'});
  if (!ready) return send(res,503,{error:'Starting'});
+ if (path === '/mcp') {try{return await mcp(req,res);}catch{return send(res,500,{error:'MCP request failed'});}}
  if (req.method === 'GET' && path === '/operations') return send(res,200,{site:'espn',operations:Object.keys(operations)});
  const match = /^\/research\/(scoreboard|getGame|standings|teamRoster)$/.exec(path || '');
  if (req.method !== 'POST' || !match) return send(res,404,{error:'Not allowed'});
